@@ -235,7 +235,7 @@ app.post('/api/login', async (req, res)=> {
         const token = jwt.sign(
             { id: user.id }, 
             process.env.JWT_SECRET, 
-            { expiresIn: '5s' }
+            { expiresIn: '1h' }
         );
 
         const refreshToken = crypto.randomBytes(64).toString('hex');
@@ -440,6 +440,58 @@ app.post('/api/logout', async (req, res) => {
         });
     };
 }); 
+
+app.post('/api/projects/:projectId/tasks', authenticateToken, async (req, res) => {
+    const projectId = req.params.projectId;
+    const userId = req.user.id;
+
+    try {
+        const result = await pool.query("SELECT * FROM projects WHERE id = $1 AND user_id = $2", 
+            [projectId, userId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                message: "Project not found"
+            });
+        };
+
+        const { title, description = null, status } = req.body;
+
+        if (typeof title !== 'string' || title.trim().length === 0) {
+            return res.status(400).json({
+                message: "Title must be filled"
+            });
+        };
+
+        if (description !== null && typeof description !== 'string') {
+            return res.status(400).json({
+                message: "Invalid description value"
+            });
+        };
+
+        const allowedStatus = ['Todo', 'In Progress', 'Done'];
+
+        if (!allowedStatus.includes(status)) {
+            return res.status(400).json({
+                message: "Status must be one from (Todo, In Progress, Done)"
+            });
+        };
+
+        const finalResult = await pool.query("INSERT INTO tasks (project_id, title, description, status) VALUES ($1, $2, $3, $4) RETURNING *",
+            [projectId, title, description, status]
+        );
+
+        res.status(201).json({
+            message: "Task created successfully",
+            task: finalResult.rows[0]
+        });
+    } catch (error) {
+        res.status(500).json({
+            message: "Internal server error"
+        });
+    }
+})
 
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
