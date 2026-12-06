@@ -493,6 +493,37 @@ app.post('/api/projects/:projectId/tasks', authenticateToken, async (req, res) =
     }
 })
 
+app.get('/api/projects/:projectId/tasks', authenticateToken, async (req, res) => {
+    const projectId = req.params.projectId;
+    const userId = req.user.id;
+
+    try {
+        const result = await pool.query("SELECT * FROM projects WHERE id = $1 AND user_id = $2",
+            [projectId, userId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                message: "Project not found"
+            });
+        };
+
+        const finalResult = await pool.query("SELECT * FROM tasks WHERE project_id = $1",
+            [projectId]
+        );
+
+        res.status(200).json({
+            tasks: finalResult.rows
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({
+            message: "Internal server error"
+        });
+    }
+})
+
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
 });
