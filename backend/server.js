@@ -472,7 +472,7 @@ app.post('/api/projects/:projectId/tasks', authenticateToken, async (req, res) =
 
         const allowedStatus = ['Todo', 'In Progress', 'Done'];
 
-        if (!allowedStatus.includes(status)) {
+        if (typeof status === 'string' || !allowedStatus.includes(status)) {
             return res.status(400).json({
                 message: "Status must be one from (Todo, In Progress, Done)"
             });
@@ -515,6 +515,58 @@ app.get('/api/projects/:projectId/tasks', authenticateToken, async (req, res) =>
         res.status(200).json({
             tasks: finalResult.rows
         });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({
+            message: "Internal server error"
+        });
+    }
+})
+
+app.patch('/api/tasks/:taskId', authenticateToken, async (req, res) => {
+    const taskId = req.params.taskId;
+    const userId = req.user.id;
+
+    try {
+
+        const result = await pool.query("SELECT * FROM tasks JOIN projects On tasks.project_id = projects.id WHERE tasks.id = $1 AND projects.user_id = $2",
+            [taskId, userId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(400).json({
+                message: "Task not found"
+            });
+        };
+
+        const { title, description, status } = req.body;
+
+        if (title !== undefined) {
+            if (typeof title !== 'string' || title.trim().length === 0) {
+                return res.status(400).json({
+                    message: "Title must be filled"
+                });
+            };
+        }
+
+        if (description !== undefined) {
+            if (description !== null && typeof description !== 'string') {
+                return res.status(400).json({
+                    message: "Invalid description value"
+                });
+            };
+        }
+
+        const allowedStatus = ['Todo', 'In Progress', 'Done'];
+
+        if (status !== undefined) {
+            if (typeof status === 'string' || !allowedStatus.includes(status)) {
+                return res.status(400).json({
+                    message: "Status must be one from (Todo, In Progress, Done)"
+                });
+            };
+        }
 
     } catch (error) {
         console.error(error);
