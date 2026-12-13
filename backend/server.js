@@ -567,6 +567,27 @@ app.patch('/api/tasks/:taskId', authenticateToken, async (req, res) => {
                 });
             };
         }
+        
+        const oldTask = result.rows[0];
+
+        const finalTitle = title !== undefined ? title : oldTask.title;
+        const finalDescription = description !== undefined ? description : oldTask.description;
+        const finalStatus = status !== undefined ? status : oldTask.status;
+
+        const finalResult = await pool.query("UPDATE tasks SET title = $1, description = $2, status = $3 WHERE id = $4 AND project_id IN (SELECT id FROM projects WHERE user_id = $5) RETURNING *", 
+            [finalTitle, finalDescription, finalStatus, taskId, userId]
+        );
+
+        if (finalResult.rows.length === 0) {
+            return res.status(404).json({
+                message: 'Task not found'
+            });
+        };
+
+        res.status(200).json({
+            task: finalResult.rows[0],
+            message: 'Task updated successfully' 
+        })
 
     } catch (error) {
         console.error(error);
