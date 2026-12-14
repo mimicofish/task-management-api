@@ -535,7 +535,7 @@ app.patch('/api/tasks/:taskId', authenticateToken, async (req, res) => {
         );
 
         if (result.rows.length === 0) {
-            return res.status(400).json({
+            return res.status(404).json({
                 message: "Task not found"
             });
         };
@@ -561,7 +561,7 @@ app.patch('/api/tasks/:taskId', authenticateToken, async (req, res) => {
         const allowedStatus = ['Todo', 'In Progress', 'Done'];
 
         if (status !== undefined) {
-            if (typeof status === 'string' || !allowedStatus.includes(status)) {
+            if (typeof status !== 'string' || !allowedStatus.includes(status)) {
                 return res.status(400).json({
                     message: "Status must be one from (Todo, In Progress, Done)"
                 });
