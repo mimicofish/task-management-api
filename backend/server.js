@@ -530,7 +530,7 @@ app.patch('/api/tasks/:taskId', authenticateToken, async (req, res) => {
 
     try {
 
-        const result = await pool.query("SELECT * FROM tasks JOIN projects On tasks.project_id = projects.id WHERE tasks.id = $1 AND projects.user_id = $2",
+        const result = await pool.query("SELECT * FROM tasks JOIN projects ON tasks.project_id = projects.id WHERE tasks.id = $1 AND projects.user_id = $2",
             [taskId, userId]
         );
 
@@ -587,7 +587,46 @@ app.patch('/api/tasks/:taskId', authenticateToken, async (req, res) => {
         res.status(200).json({
             task: finalResult.rows[0],
             message: 'Task updated successfully' 
-        })
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({
+            message: "Internal server error"
+        });
+    }
+})
+
+app.delete('/api/tasks/:taskId', authenticateToken, async (req, res) => {
+    const taskId = req.params.taskId;
+    const userId = req.user.id;
+
+    try {
+
+        const result = await pool.query("SELECT * FROM tasks JOIN projects ON tasks.project_id = projects.id WHERE tasks.id = $1 AND projects.user_id = $2",
+            [taskId, userId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                message: "Task not Found"
+            });
+        }
+
+        const finalResult = await pool.query("DELETE FROM tasks WHERE id = $1 AND project_id IN (SELECT id FROM projects WHERE user_id = $2) RETURNING *",
+            [taskId, userId]
+        );
+
+        if (finalResult.rows.length === 0) {
+            return res.status(404).json({
+                message: "Task not found"
+            });
+        }
+
+        res.status(200).json({
+            message: "Task deleted successfully",
+            task: finalResult.rows[0]
+        });
 
     } catch (error) {
         console.error(error);
