@@ -10,6 +10,8 @@ const PORT = 3000;
 
 const cors = require('cors');
 
+const authenticateToken = require('./middleware/authMiddleware');
+
 app.use(cors());
 
 app.use(express.json());
@@ -271,29 +273,6 @@ app.post('/api/login', async (req, res)=> {
     }
 });
 
-function authenticateToken (req, res, next) {
-    const authHeader = req.headers.authorization;
-
-    if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({
-            message: 'Authentication required'
-        });
-    };
-
-    const token = authHeader.split(" ")[1];
-    
-    try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = decoded;
-        next();
-    } catch (error) {
-        console.error(error);
-        res.status(401).json({
-            message: "Invalid or expired token"
-        });
-    };
-}
-
 app.get('/api/profile', authenticateToken, (req, res) => {
     res.json({
         message: "Authentication success",
@@ -472,10 +451,12 @@ app.post('/api/projects/:projectId/tasks', authenticateToken, async (req, res) =
 
         const allowedStatus = ['Todo', 'In Progress', 'Done'];
 
-        if (typeof status === 'string' || !allowedStatus.includes(status)) {
-            return res.status(400).json({
-                message: "Status must be one from (Todo, In Progress, Done)"
-            });
+        if (status !== undefined) {
+            if (typeof status !== 'string' || !allowedStatus.includes(status)) {
+                return res.status(400).json({
+                    message: "Status must be one from (Todo, In Progress, Done)"
+                });        
+            };
         };
 
         const finalResult = await pool.query("INSERT INTO tasks (project_id, title, description, status) VALUES ($1, $2, $3, $4) RETURNING *",
@@ -486,12 +467,13 @@ app.post('/api/projects/:projectId/tasks', authenticateToken, async (req, res) =
             message: "Task created successfully",
             task: finalResult.rows[0]
         });
+
     } catch (error) {
         res.status(500).json({
             message: "Internal server error"
         });
     }
-})
+});
 
 app.get('/api/projects/:projectId/tasks', authenticateToken, async (req, res) => {
     const projectId = req.params.projectId;
