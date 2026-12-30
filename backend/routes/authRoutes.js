@@ -137,4 +137,145 @@ router.post('/login', async (req, res)=> {
     }
 });
 
+router.post('/refresh', async (req, res) => {
+    const { refreshToken } = req.body;
+
+    if (typeof refreshToken !== 'string' || refreshToken.length === 0 || refreshToken.trim().length === 0 ) {
+        return res.status(400).json({
+            message: "Refresh token required"
+        });
+    };
+    
+    const client = await pool.connect();
+    //taking connection from pool
+
+    try {
+        await client.query("BEGIN");
+
+        const tokenHash = crypto.createHash('sha256')
+                        .update(refreshToken)
+                        .digest('hex');
+
+        const result = await client.query("SELECT * FROM refresh_tokens   WHERE token_hash = $1",
+            [tokenHash]
+        );
+
+        const storedToken = result.rows[0];
+
+        if (storedToken === undefined) {
+            await client.query("ROLLBACK");
+
+            return res.status(401).json({
+                message: "Invalid refresh token"
+            });
+        }
+
+        if (storedToken.revoked_at !== null) {
+            await client.query("ROLLBACK");
+
+            return res.status(401).json({
+                message: "Invalid or expired token"
+            });
+        };
+
+        if (new Date(storedToken.expires_at).getTime() < Date.now()) {
+            await client.query("ROLLBACK");
+
+            return res.status(401).json({
+                message: "Expired token"
+            });
+        };
+
+        const newAccessToken = jwt.sign(
+            {id: storedToken.user_id},
+            process.env.JWT_SECRET,
+            {expiresIn: '1h'}
+        );
+
+        const resultUpdateToken = await client.query("UPDATE refresh_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE id = $1 AND revoked_at IS NULL RETURNING id",
+            [storedToken.id]
+        );
+
+        if (resultUpdateToken.rowCount === 0) {
+            await client.query("ROLLBACK");
+
+            return res.status(401).json({
+                message: "Invalid or expired token"
+            });
+        };
+
+        const newRefreshToken = crypto.randomBytes(64).toString('hex');
+        const newTokenHash = crypto.createHash('sha256')
+                                    .update(newRefreshToken)
+                                    .digest('hex');
+
+        const newExpiresAt = new Date(
+            Date.now() + 10 * 1000
+        );
+
+        await client.query("INSERT INTO refresh_tokens (token_hash, user_id,  expires_at) VALUES ($1, $2, $3)",
+            [newTokenHash, storedToken.user_id, newExpiresAt]
+        );
+        
+        await client.query("COMMIT");
+
+        return res.status(200).json({
+            message: 'Token Refreshed',
+            newAccessToken,
+            newRefreshToken
+        });
+    
+    } catch (error) {
+        try{
+            await client.query("ROLLBACK");
+        } catch (rollbackError) {
+            console.error(rollbackError);
+        }
+
+        console.log(error);
+        return res.status(500).json({
+            message: 'Internal server error'
+        });
+    } finally {
+        client.release();
+    }
+});
+
+router.post('/logout', async (req, res) => {
+    const { refreshToken } = req.body;
+
+    try {
+        
+        if (typeof refreshToken !== 'string' || refreshToken.length === 0 || refreshToken.trim().length === 0) {
+            return res.status(400).json({
+                message: "Refresh token required"
+            });
+        };
+
+        const tokenHash = crypto.createHash('sha256')
+                                .update(refreshToken)
+                                .digest('hex');
+
+        const result = await pool.query("UPDATE refresh_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = $1 AND revoked_at IS NULL RETURNING id",
+            [tokenHash]
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(401).json({
+                message: "Invalid or revoked token"
+            });
+        };
+
+        return res.status(200).json({
+            message: "Logout successful"
+        });
+    
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({
+            message: "Internal server error"
+        });
+    };
+}); 
+
 module.exports = router;
